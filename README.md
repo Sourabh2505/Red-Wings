@@ -1,5 +1,11 @@
 # Red Wings
 
+**Live Demo:** [Open Red-Wings](https://red-wings-m3tm.onrender.com/)
+
+**Source Code:** [GitHub Repository](https://github.com/Sourabh2505/Red-Wings)
+
+The live site is a portfolio demonstration. Use fictional `@example.test` accounts and no real patient or medical data. Free hosting may take around a minute to wake after inactivity.
+
 A full-stack blood donation and blood bank inventory management application.
 
 ## Overview
