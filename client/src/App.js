@@ -1,134 +1,113 @@
-import { Routes, Route } from "react-router-dom";
-import HomePage from "./pages/HomePage";
-import Login from "./pages/auth/Login";
-import Register from "./pages/auth/Register";
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import ProtectedRoute from "./components/Routes/ProtectedRoute";
-import PublicRoute from "./components/Routes/PublicRoute";
-import Donar from "./pages/Dashboard/Donar";
-import Hospitals from "./pages/Dashboard/Hospitals";
-import OrganisationPage from "./pages/Dashboard/OrganisationPage";
-import Consumer from "./pages/Dashboard/Consumer";
-import Donation from "./pages/Donation";
-import Analytics from "./pages/Dashboard/Analytics";
-import DonarList from "./pages/Admin/DonarList";
-import HospitalList from "./pages/Admin/HospitalList";
-import OrgList from "./pages/Admin/OrgList";
-import AdminHome from "./pages/Admin/AdminHome";
-function App() {
-  return (
-    <>
-      <ToastContainer />
-      <Routes>
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute>
-              <AdminHome />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/donar-list"
-          element={
-            <ProtectedRoute>
-              <DonarList />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/hospital-list"
-          element={
-            <ProtectedRoute>
-              <HospitalList />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/org-list"
-          element={
-            <ProtectedRoute>
-              <OrgList />
-            </ProtectedRoute>
-          }
-        />
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { FiActivity, FiArrowDownLeft, FiArrowRight, FiArrowUpRight, FiBarChart2, FiCheckCircle, FiChevronDown, FiClock, FiDownload, FiDroplet, FiGrid, FiHeart, FiHome, FiLogOut, FiMenu, FiPlus, FiRefreshCw, FiSearch, FiShield, FiUsers, FiX, FiInbox } from "react-icons/fi";
+import API from "./services/API";
+import "./redwings.css";
 
-        <Route
-          path="/hospital"
-          element={
-            <ProtectedRoute>
-              <Hospitals />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/analytics"
-          element={
-            <ProtectedRoute>
-              <Analytics />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/consumer"
-          element={
-            <ProtectedRoute>
-              <Consumer />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/donation"
-          element={
-            <ProtectedRoute>
-              <Donation />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/orgnaisation"
-          element={
-            <ProtectedRoute>
-              <OrganisationPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/donar"
-          element={
-            <ProtectedRoute>
-              <Donar />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <HomePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/login"
-          element={
-            <PublicRoute>
-              <Login />
-            </PublicRoute>
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <PublicRoute>
-              <Register />
-            </PublicRoute>
-          }
-        />
-      </Routes>
-    </>
-  );
+const GROUPS=["A+","A-","B+","B-","AB+","AB-","O+","O-"];
+const ROLES={donar:"Donor",hospital:"Hospital",organisation:"Blood centre",admin:"Admin"};
+const ROLE_ICONS={donar:FiHeart,hospital:FiActivity,organisation:FiDroplet,admin:FiShield};
+const nameOf=u=>u?.organisationName||u?.hospitalName||u?.name||u?.email||"Unknown";
+const num=n=>Number(n||0).toLocaleString("en-IN");
+const fmtDate=d=>d?new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"—";
+const errorOf=e=>e?.response?.data?.message||e.message||"Something went wrong. Please retry.";
+const getSession=()=>{try{return JSON.parse(sessionStorage.getItem("rw-demo")||"null")}catch{return null}};
+const demoEnabled=process.env.REACT_APP_DEMO_MODE==="true";
+
+function Logo(){return <Link className="rw-brand" to="/"><span className="rw-mark"><FiDroplet/></span><span>red<span>wings</span><small>BLOOD BANK SYSTEM</small></span></Link>}
+function Button({children,variant="primary",className="",...props}){return <button className={"rw-btn rw-"+variant+" "+className} {...props}>{children}</button>}
+function Empty({title,description,action}){return <div className="rw-empty"><span className="rw-empty-icon"><FiInbox/></span><h3>{title}</h3><p>{description}</p>{action}</div>}
+function Spinner(){return <div className="rw-loading"><span/> Loading workspace…</div>}
+function Status({status}){return <span className={"rw-status rw-status-"+status}><i/>{status}</span>}
+function Card({icon:Icon,label,value,detail,tone="red"}){return <div className="rw-stat"><div className={"rw-stat-icon rw-tone-"+tone}><Icon/></div><div className="rw-stat-info"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></div>}
+function Panel({title,subtitle,action,children,className=""}){return <section className={"rw-panel "+className}><header className="rw-panel-head"><div><h2>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>{action}</header>{children}</section>}
+function BloodBadge({group}){return <span className="rw-blood"><FiDroplet/> {group}</span>}
+function exportCSV(rows,filename){const esc=v=>'"'+String(v??"").replace(/^([=+@-])/,"'$1").replace(/"/g,'""')+'"';const data=rows.map(r=>r.map(esc).join(",")).join("\n");const url=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+
+function Landing({onDemo,busy,error,user}){
+  return <div className="rw-landing"><header className="rw-public-nav"><Logo/><div><a href="#capabilities">Capabilities</a>{user?<Link className="rw-btn rw-primary" to="/dashboard">Workspace <FiArrowRight/></Link>:<Link className="rw-btn rw-secondary" to="/login">Sign in</Link>}<Button onClick={()=>onDemo("organisation")} disabled={busy}>{busy?"Preparing demo…":"Explore demo"} <FiArrowRight/></Button></div></header>
+  <main><section className="rw-hero"><div className="rw-hero-copy"><span className="rw-eyebrow"><span/> DIGITAL BLOOD BANK</span><h1>Every donation.<br/>Every connection.<br/><em>One workspace.</em></h1><p>Manage blood inventory, connect donors and hospitals, track requests and understand donation activity in one full-stack platform.</p><div className="rw-hero-actions"><Button disabled={busy} onClick={()=>onDemo("organisation")}>{busy?"Preparing your workspace…":"Launch live demo"} <FiArrowRight/></Button><Link to="/register" className="rw-btn rw-secondary">Create an account</Link></div>{error&&<p className="rw-error" role="alert">{error}</p>}<div className="rw-hero-meta"><FiShield/> Fictional demo data only · No registration needed</div></div><div className="rw-hero-visual"><img src="/images/banner1.jpg" alt="Healthcare professional assisting a blood donor"/><div className="rw-float-card"><span className="rw-mark"><FiDroplet/></span><div><strong>Connected care</strong><small>Donors • Hospitals • Blood centres</small></div><FiHeart/></div></div></section>
+  <section id="capabilities" className="rw-capabilities"><div className="rw-section-title"><div><h2>Choose your workspace</h2><p>Explore the same connected database from three perspectives.</p></div><span className="rw-live"><i/> Interactive demo</span></div><div className="rw-role-grid">{[["organisation","Blood centre","Track blood stock, record donations and issues, review hospital requests."],["hospital","Hospital","Find blood centres, submit requests and monitor received inventory."],["donar","Donor","Explore donation history, connected centres and personal activity."]].map(([role,title,desc])=>{const Icon=ROLE_ICONS[role];return <button key={role} className="rw-role-card" disabled={busy} onClick={()=>onDemo(role)}><span className="rw-role-icon"><Icon/></span><h3>{title}</h3><p>{desc}</p><span>Explore workspace <FiArrowRight/></span></button>})}</div></section></main><footer className="rw-footer"><Logo/><span>Portfolio demonstration · Not for clinical use</span><a href="https://github.com/Sourabh2505/Red-Wings" target="_blank" rel="noreferrer">Source code ↗</a></footer></div>
 }
 
-export default App;
+function AuthPage({register,onLogin,onDemo,busy,demoError}){
+  const nav=useNavigate(); const [role,setRole]=useState("donar");const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [name,setName]=useState("");const [address,setAddress]=useState("");const [phone,setPhone]=useState("");const [saving,setSaving]=useState(false);const [error,setError]=useState("");
+  async function submit(e){e.preventDefault();setError("");setSaving(true);try{if(register){const payload={role,email:email.trim(),password,name,organisationName:name,hospitalName:name,address:demoEnabled?"Demo address":address,phone:demoEnabled?"0000000000":phone};const r=await API.post("/auth/register",payload);if(!r.data.success)throw new Error(r.data.message);}
+    const r=await API.post("/auth/login",{role,email:email.trim(),password});if(!r.data.success)throw new Error(r.data.message);onLogin(r.data);nav("/dashboard");}catch(e){setError(errorOf(e));}finally{setSaving(false)}}
+  return <div className="rw-auth"><div className="rw-auth-photo" style={{backgroundImage:"linear-gradient(180deg, rgba(48,14,27,.08),rgba(52,10,24,.78)), url(/images/banner2.jpg)"}}><Logo/><div><h1>Give with purpose.<br/>Connect with care.</h1><p>One platform for managing a fictional blood donation network.</p></div></div><div className="rw-auth-side"><div className="rw-auth-top"><Link to="/">← Back to home</Link><Link to={register?"/login":"/register"}>{register?"Sign in":"Create account"}</Link></div><div className="rw-auth-form"><span className="rw-mark"><FiDroplet/></span><h1>{register?"Create your account":"Welcome back"}</h1><p>{register?"Set up a workspace for your role.":"Sign in to your Red Wings workspace."}</p>{demoEnabled&&<Button className="rw-demo-btn" variant="secondary" onClick={()=>onDemo(role==="admin"?"organisation":role)} disabled={busy}><FiActivity/> {busy?"Preparing demo…":"Try a populated demo workspace"} <FiArrowRight/></Button>}<form onSubmit={submit}><label>Account type</label><div className="rw-role-picker">{(register?["donar","hospital","organisation"]:["donar","hospital","organisation","admin"]).map(r=>{const Icon=ROLE_ICONS[r];return <button type="button" key={r} className={role===r?"active":""} onClick={()=>setRole(r)}><Icon/>{ROLES[r]}</button>})}</div>{register&&<label>{role==="donar"?"Display name":ROLES[role]+" name"}<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Fictional name"/></label>}<label>Email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder={demoEnabled?"yourname@example.test":"name@example.com"} required/></label><label>Password<input type="password" autoComplete={register?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)} minLength={register?8:undefined} required placeholder="Enter password"/></label>{register&&!demoEnabled&&<><label>Address<input required value={address} onChange={e=>setAddress(e.target.value)}/></label><label>Phone<input required value={phone} onChange={e=>setPhone(e.target.value)}/></label></>}{register&&demoEnabled&&<div className="rw-note"><FiShield/> Use a fictional @example.test email and a unique demo-only password. No real health or contact data.</div>}{(error||demoError)&&<div className="rw-error" role="alert">{error||demoError}</div>}<Button className="rw-full" disabled={saving||busy} type="submit">{saving?"Please wait…":register?"Create account":"Sign in"} <FiArrowRight/></Button></form></div><div className="rw-auth-footer">Portfolio demo · Fictional information only</div></div></div>
+}
+
+const NAV={
+ organisation:[["dashboard","Overview",FiGrid],["inventory","Blood inventory",FiDroplet],["requests","Hospital requests",FiInbox],["activity","Transactions",FiActivity],["donors","Donors",FiUsers],["hospitals","Hospitals",FiHome],["analytics","Analytics",FiBarChart2]],
+ hospital:[["dashboard","Overview",FiGrid],["requests","Blood requests",FiInbox],["organisations","Blood centres",FiHome],["activity","Received inventory",FiActivity],["analytics","Analytics",FiBarChart2]],
+ donar:[["dashboard","Overview",FiGrid],["activity","Donation history",FiHeart],["organisations","Blood centres",FiHome],["analytics","Analytics",FiBarChart2]],
+ admin:[["dashboard","Overview",FiGrid],["donors","Donors",FiUsers],["hospitals","Hospitals",FiHome],["organisations","Blood centres",FiDroplet]]
+};
+const ALIASES={"/orgnaisation":"organisations","/consumer":"activity","/donation":"activity","/donar":"donors","/hospital":"hospitals","/admin":"dashboard","/donar-list":"donors","/hospital-list":"hospitals","/org-list":"organisations"};
+function Dashboard({user,demo,onDemo,onSwitch,onLogout,busy,demoError}){
+  const loc=useLocation(),nav=useNavigate();const raw=ALIASES[loc.pathname]||loc.pathname.slice(1)||"dashboard";
+  const available=NAV[user.role]||NAV.donar;const page=available.some(x=>x[0]===raw)?raw:"dashboard";
+  const [data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(""),[toast,setToast]=useState(""),[modal,setModal]=useState(null),[menu,setMenu]=useState(false);
+  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const r=await API.get("/workspace");if(!r.data.success)throw new Error(r.data.message);setData(r.data);}catch(e){if(e.response?.status===401){onLogout();return;}setError(errorOf(e));}finally{setLoading(false)}},[onLogout]);
+  useEffect(()=>{setData(null);refresh();},[user._id,refresh]);
+  useEffect(()=>{setMenu(false)},[page]);
+  useEffect(()=>{if(!toast)return;const id=setTimeout(()=>setToast(""),4200);return()=>clearTimeout(id)},[toast]);
+  const records=data?.records||[],people=data?.people||[],requests=data?.requests||[],summary=data?.summary||[];
+  const inventory=useMemo(()=>GROUPS.map(group=>{let inV=0,outV=0;summary.filter(x=>x._id.bloodGroup===group).forEach(x=>{if(x._id.type==="in")inV=x.quantity;else outV=x.quantity});return {group,inV,outV,stock:inV-outV}}),[summary]);
+  const incoming=inventory.reduce((a,b)=>a+b.inV,0),outgoing=inventory.reduce((a,b)=>a+b.outV,0),pending=requests.filter(r=>r.status==="pending").length;
+  const go=p=>nav("/"+p);
+  const role=user.role,org=role==="organisation",hospital=role==="hospital",donor=role==="donar",admin=role==="admin";
+  const title=available.find(n=>n[0]===page)?.[1]||"Overview";
+  const action=org?<Button onClick={()=>setModal({kind:"inventory"})}><FiPlus/> Record movement</Button>:hospital?<Button onClick={()=>setModal({kind:"request"})}><FiPlus/> New request</Button>:null;
+  async function updateRequest(id,status){try{await API.patch("/workspace/requests/"+id,{status});setToast("Request "+status);refresh();}catch(e){setToast(errorOf(e));}}
+  async function deleteAccount(id){if(!window.confirm("Delete this demo account?"))return;try{await API.delete("/admin/delete-donar/"+id);setToast("Account removed.");refresh()}catch(e){setToast(errorOf(e))}}
+  const table=<RecordTable records={records} limited={data?.totalRecords>records.length}/>;
+  const requestsPanel=<Requests rows={requests} role={role} onStatus={updateRequest} action={hospital?<Button onClick={()=>setModal({kind:"request"})}><FiPlus/> New request</Button>:null}/>;
+  const directory=(type)=> <Directory rows={people.filter(p=>p.role===type)} role={role} type={type} onRequest={hospital?(p)=>setModal({kind:"request",partner:p._id}):null} onDelete={admin?deleteAccount:null}/>;
+  return <div className="rw-shell">
+  <aside className={"rw-sidebar "+(menu?"rw-menu-open":"")}><Logo/><div className="rw-workspace"><div className="rw-avatar"><span>{nameOf(user).slice(0,1)}</span></div><div><strong>{nameOf(user)}</strong><small>{ROLES[role]} workspace</small></div></div><div className="rw-nav-label">WORKSPACE</div><nav>{available.map(([p,label,Icon])=><Link key={p} className={page===p?"active":""} to={"/"+p}><Icon/><span>{label}</span>{p==="requests"&&pending>0&&<b>{pending}</b>}</Link>)}</nav><div className="rw-sidebar-bottom">{demoEnabled&&<div className="rw-demo-side"><FiShield/><div><strong>{demo?"Demo workspace":"Portfolio demo"}</strong><small>{demo?"Isolated data · expires in 24h":"No real health information"}</small></div></div>}<Link to="/"><FiHome/> Project home</Link><button onClick={onLogout}><FiLogOut/> Sign out</button></div></aside>
+  {menu&&<button aria-label="Close navigation" className="rw-overlay" onClick={()=>setMenu(false)}/>}
+  <div className="rw-main"><header className="rw-topbar"><div className="rw-top-left"><button className="rw-icon-btn rw-mobile-menu" onClick={()=>setMenu(!menu)} aria-label="Open navigation"><FiMenu/></button><span>Workspace</span><FiChevronDown/><strong>{title}</strong></div><div className="rw-top-actions"><span className="rw-live"><i/> {loading?"Syncing":"Connected"}</span>{demo&&<label className="rw-switch"><span>View as</span><select value={role} onChange={e=>onSwitch(e.target.value)}><option value="organisation">Blood centre</option><option value="hospital">Hospital</option><option value="donar">Donor</option></select></label>}<button className="rw-icon-btn" onClick={refresh} disabled={loading} aria-label="Refresh workspace" title="Refresh"><FiRefreshCw className={loading?"rw-spin":""}/></button><span className="rw-avatar rw-top-avatar">{nameOf(user).slice(0,1)}</span></div></header>
+  <main className="rw-content"><div className="rw-page-heading"><div><h1>{page==="dashboard"?"Overview":title}</h1><p>{page==="dashboard"?"Welcome back, "+nameOf(user)+". Here's your workspace at a glance.":page==="requests"?"Track and manage fictional requests across the connected network.":page==="inventory"?"Monitor available stock and record movements.":page==="analytics"?"Explore the activity recorded in your workspace.":page==="activity"?"Browse, filter and export recorded movements.":"Explore accounts connected to your workspace."}</p></div>{action}</div>
+  {demoEnabled&&!demo&&<div className="rw-demo-banner"><div><FiActivity/><span><strong>Want to see it in action?</strong><small>Launch a separate, populated demo workspace with fictional records.</small></span></div><Button variant="secondary" disabled={busy} onClick={()=>onDemo(role==="admin"?"organisation":role)}>{busy?"Preparing…":"Explore demo"} <FiArrowRight/></Button></div>}
+  {demoError&&<div className="rw-error" role="alert">{demoError}</div>}{error&&<div className="rw-error" role="alert">{error} <button onClick={refresh}>Retry</button></div>}
+  {!data&&loading?<Spinner/>:!data?null:<>
+  {page==="dashboard"&&<><div className="rw-stats">{org?<><Card icon={FiDroplet} label="Blood available" value={num(incoming-outgoing)+" mL"} detail="Across 8 blood groups"/><Card icon={FiArrowDownLeft} label="Total received" value={num(incoming)+" mL"} detail="Recorded donations" tone="green"/><Card icon={FiArrowUpRight} label="Total issued" value={num(outgoing)+" mL"} detail="Recorded hospital issues" tone="blue"/><Card icon={FiInbox} label="Pending requests" value={pending} detail="Awaiting review" tone="amber"/></>:hospital?<><Card icon={FiDroplet} label="Blood received" value={num(outgoing)+" mL"} detail="Recorded inventory"/><Card icon={FiInbox} label="Pending requests" value={pending} detail="Awaiting review" tone="amber"/><Card icon={FiCheckCircle} label="Approved requests" value={requests.filter(x=>x.status==="approved").length} detail="Not yet a stock movement" tone="green"/><Card icon={FiHome} label="Blood centres" value={people.length} detail="Available partners" tone="blue"/></>:donor?<><Card icon={FiHeart} label="Blood donated" value={num(incoming)+" mL"} detail="Total recorded"/><Card icon={FiActivity} label="Donation records" value={data.totalRecords} detail="All recorded movements" tone="green"/><Card icon={FiHome} label="Blood centres" value={people.length} detail="Network partners" tone="blue"/><Card icon={FiClock} label="Latest donation" value={records[0]?fmtDate(records[0].createdAt):"—"} detail="Most recent transaction" tone="amber"/></>:<><Card icon={FiUsers} label="Donors" value={people.filter(p=>p.role==="donar").length} detail="Loaded accounts"/><Card icon={FiHome} label="Hospitals" value={people.filter(p=>p.role==="hospital").length} detail="Loaded accounts"/><Card icon={FiDroplet} label="Centres" value={people.filter(p=>p.role==="organisation").length} detail="Loaded accounts"/></>}</div>
+  {!admin&&<div className="rw-overview-grid"><Panel title={org?"Inventory by blood group":hospital?"Received by blood group":"Donation by blood group"} subtitle="Aggregate volume · mL" action={<button className="rw-text-btn" onClick={()=>go(org?"inventory":"analytics")}>View details <FiArrowRight/></button>}><Bars inventory={inventory} role={role}/></Panel><Panel title={org?"Stock watch":hospital?"Request status":"Latest activity"} subtitle={org?"Portfolio threshold: under 500 mL":"Current workspace records"}>{org?<StockWatch inventory={inventory} onClick={()=>go("inventory")}/>:hospital?<RequestSummary requests={requests} onClick={()=>go("requests")}/>:<div className="rw-mini-list">{records.length?records.slice(0,4).map(r=><div key={r._id}><BloodBadge group={r.bloodGroup}/><span>{num(r.quantity)} mL<small>{nameOf(r.organisation)}</small></span><small>{fmtDate(r.createdAt)}</small></div>):<Empty title="No donations yet" description="Your recorded donation history will appear here."/>}</div>}</Panel></div>}
+  {admin?directory("donar"):hospital?requestsPanel:<Panel title="Recent activity" subtitle="Latest recorded movements" action={<button onClick={()=>go("activity")} className="rw-text-btn">View all <FiArrowRight/></button>}><RecordTable records={records.slice(0,5)} compact/></Panel>}</>}
+  {page==="inventory"&&<><div className="rw-stock-grid">{inventory.map(x=><div key={x.group} className="rw-stock-card"><div><BloodBadge group={x.group}/><Status status={x.stock<500?"low":"available"}/></div><strong>{num(x.stock)} <small>mL</small></strong><span className="rw-meter"><i style={{width:Math.max(0,Math.min(100,x.stock/25))+"%"}}/></span><small>{num(x.inV)} in · {num(x.outV)} out</small></div>)}</div><Panel title="Inventory movements" action={<Button variant="secondary" onClick={()=>setModal({kind:"inventory"})}><FiPlus/> Add movement</Button>}>{table}</Panel></>}
+  {page==="activity"&&<Panel title={hospital?"Received inventory":donor?"Donation history":"Movement history"} subtitle={data.totalRecords+" records in this workspace"}>{table}</Panel>}
+  {page==="requests"&&requestsPanel}
+  {page==="organisations"&&directory("organisation")}
+  {page==="donors"&&directory("donar")}
+  {page==="hospitals"&&directory("hospital")}
+  {page==="analytics"&&<><div className="rw-stats"><Card icon={FiArrowDownLeft} label="Incoming volume" value={num(incoming)+" mL"} detail="Total recorded" tone="green"/><Card icon={FiArrowUpRight} label="Outgoing volume" value={num(outgoing)+" mL"} detail="Total recorded" tone="blue"/><Card icon={FiActivity} label="Transactions" value={data.totalRecords} detail="Total recorded"/></div><div className="rw-overview-grid"><Panel title="Blood group distribution" subtitle="Totals across all recorded movements"><Bars inventory={inventory} role={role}/></Panel><Panel title="Activity by day" subtitle="Last 7 days of loaded records"><Trend records={records}/></Panel></div><Panel title="Activity details">{table}</Panel></>}
+  </>}
+  <footer className="rw-dash-footer"><span>Red Wings · Educational portfolio project</span><span>Use fictional data only. Not for clinical decisions.</span></footer></main></div>
+  {modal&&<MovementModal key={modal.kind+modal.partner} modal={modal} people={people} onClose={()=>setModal(null)} onSuccess={()=>{setModal(null);setToast("Record saved successfully.");refresh();}}/>}
+  {toast&&<div className="rw-toast" role="status"><FiActivity/>{toast}<button onClick={()=>setToast("")} aria-label="Dismiss notification"><FiX/></button></div>}
+  </div>
+}
+function Bars({inventory,role}){const values=inventory.map(x=>role==="organisation"?Math.max(x.stock,0):role==="hospital"?x.outV:x.inV);const max=Math.max(...values,1);return <div className="rw-chart"><div className="rw-chart-scale"><span>{num(max)} mL</span><span>{num(Math.round(max/2))}</span><span>0</span></div><div className="rw-bars">{inventory.map((x,i)=><div className="rw-bar-col" key={x.group}><div className="rw-bar-track"><div className={"rw-bar "+(role==="organisation"&&x.stock<500?"rw-bar-low":"")} style={{height:values[i]/max*100+"%"}} title={x.group+": "+num(values[i])+" mL"}><span>{num(values[i])}</span></div></div><strong>{x.group}</strong></div>)}</div></div>}
+function Trend({records}){const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return {key:d.toLocaleDateString(),label:d.toLocaleDateString("en-IN",{weekday:"short"}),value:0}});records.forEach(r=>{const day=days.find(d=>d.key===new Date(r.createdAt).toLocaleDateString());if(day)day.value+=r.quantity});const max=Math.max(1,...days.map(d=>d.value));return <div className="rw-trend">{days.map(d=><div key={d.key}><span>{d.label}</span><div><i style={{width:d.value/max*100+"%"}}/></div><strong>{num(d.value)}</strong></div>)}</div>}
+function StockWatch({inventory,onClick}){const low=inventory.filter(x=>x.stock<500).sort((a,b)=>a.stock-b.stock);return <div className="rw-stock-watch">{low.length?low.slice(0,5).map(x=><div key={x.group}><BloodBadge group={x.group}/><span><strong>{num(x.stock)} mL</strong><small>Below demo threshold</small></span><Status status="low"/></div>):<Empty title="All groups above demo threshold" description="No low-stock groups currently."/>}<button onClick={onClick} className="rw-text-btn rw-watch-link">View inventory <FiArrowRight/></button></div>}
+function RequestSummary({requests,onClick}){return <div className="rw-req-summary">{["pending","approved","declined","cancelled"].map(s=><div key={s}><Status status={s}/><strong>{requests.filter(r=>r.status===s).length}</strong></div>)}<button onClick={onClick} className="rw-text-btn">Manage requests <FiArrowRight/></button></div>}
+
+function RecordTable({records,compact=false,limited=false}){const [q,setQ]=useState(""),[group,setGroup]=useState("all"),[type,setType]=useState("all"),[sort,setSort]=useState("new"),[page,setPage]=useState(1);const filtered=useMemo(()=>records.filter(r=>(group==="all"||r.bloodGroup===group)&&(type==="all"||r.inventoryType===type)&&[r.email,r.bloodGroup,nameOf(r.organisation),nameOf(r.donar),nameOf(r.hospital)].join(" ").toLowerCase().includes(q.toLowerCase())).sort((a,b)=>sort==="quantity"?b.quantity-a.quantity:sort==="old"?new Date(a.createdAt)-new Date(b.createdAt):new Date(b.createdAt)-new Date(a.createdAt)),[records,q,group,type,sort]);useEffect(()=>setPage(1),[q,group,type,sort]);const count=Math.max(1,Math.ceil(filtered.length/10)),current=Math.min(page,count),shown=compact?filtered:filtered.slice((current-1)*10,current*10);return <>{!compact&&<div className="rw-toolbar"><div className="rw-search"><FiSearch/><input aria-label="Search movements" placeholder="Search records…" value={q} onChange={e=>setQ(e.target.value)}/></div><select aria-label="Blood group filter" value={group} onChange={e=>setGroup(e.target.value)}><option value="all">All blood groups</option>{GROUPS.map(g=><option key={g}>{g}</option>)}</select><select aria-label="Movement type" value={type} onChange={e=>setType(e.target.value)}><option value="all">All movements</option><option value="in">Received</option><option value="out">Issued</option></select><select aria-label="Sort records" value={sort} onChange={e=>setSort(e.target.value)}><option value="new">Newest first</option><option value="old">Oldest first</option><option value="quantity">Largest volume</option></select><Button variant="secondary" onClick={()=>exportCSV([["Blood group","Movement","Quantity (mL)","Email","Date"],...filtered.map(r=>[r.bloodGroup,r.inventoryType,r.quantity,r.email,fmtDate(r.createdAt)])],"red-wings-movements.csv")} disabled={!filtered.length}><FiDownload/> CSV</Button></div>}{limited&&<p className="rw-note">Showing the latest 500 records. Dashboard summaries include all records.</p>}{!shown.length?<Empty title={records.length?"No matching records":"No movements recorded"} description={records.length?"Try changing your search or filters.":"Once a centre records a donation or issue, it will appear here."}/>:<div className="rw-table-wrap"><table className="rw-table"><thead><tr><th>Blood group</th><th>Movement</th><th>Quantity</th><th>Organisation / Account</th><th>Date</th></tr></thead><tbody>{shown.map(r=><tr key={r._id}><td><BloodBadge group={r.bloodGroup}/></td><td><span className={"rw-movement "+(r.inventoryType==="in"?"in":"out")}>{r.inventoryType==="in"?<FiArrowDownLeft/>:<FiArrowUpRight/>}{r.inventoryType==="in"?"Received":"Issued"}</span></td><td><strong>{num(r.quantity)}</strong> <small>mL</small></td><td><strong>{nameOf(r.organisation)}</strong><small>{r.email}</small></td><td>{fmtDate(r.createdAt)}</td></tr>)}</tbody></table></div>}{!compact&&filtered.length>0&&<div className="rw-pagination"><span>{(current-1)*10+1}–{Math.min(current*10,filtered.length)} of {filtered.length} records</span><button disabled={current===1} onClick={()=>setPage(current-1)}>Previous</button><button disabled={current===count} onClick={()=>setPage(current+1)}>Next</button></div>}</>}
+function Requests({rows,role,onStatus,action}){const [filter,setFilter]=useState("all");const visible=rows.filter(r=>filter==="all"||r.status===filter);return <Panel title="Blood requests" subtitle="Approval records intent only; it does not issue or reserve inventory." action={action}><div className="rw-toolbar"><select aria-label="Request status" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All statuses</option>{["pending","approved","declined","cancelled"].map(s=><option key={s}>{s}</option>)}</select></div>{!visible.length?<Empty title="No requests found" description="New requests and their status will appear here." action={action}/>:<div className="rw-table-wrap"><table className="rw-table"><thead><tr><th>Blood group</th><th>Quantity</th><th>{role==="hospital"?"Blood centre":"Hospital"}</th><th>Requested</th><th>Status</th><th>Action</th></tr></thead><tbody>{visible.map(r=><tr key={r._id}><td><BloodBadge group={r.bloodGroup}/></td><td><strong>{num(r.quantity)} mL</strong></td><td>{nameOf(role==="hospital"?r.organisation:r.hospital)}</td><td>{fmtDate(r.createdAt)}</td><td><Status status={r.status}/></td><td>{r.status==="pending"?role==="hospital"?<button className="rw-text-btn" onClick={()=>onStatus(r._id,"cancelled")}>Cancel</button>:<div className="rw-table-actions"><button className="rw-text-btn green" onClick={()=>onStatus(r._id,"approved")}>Approve</button><button className="rw-text-btn" onClick={()=>onStatus(r._id,"declined")}>Decline</button></div>:"—"}</td></tr>)}</tbody></table></div>}</Panel>}
+function Directory({rows,type,onRequest,onDelete}){const [q,setQ]=useState("");const filtered=rows.filter(p=>[nameOf(p),p.email].join(" ").toLowerCase().includes(q.toLowerCase()));return <Panel title={type==="organisation"?"Blood centre directory":type==="hospital"?"Hospital directory":"Donor directory"} subtitle={rows.length+" accounts"}><div className="rw-toolbar"><div className="rw-search"><FiSearch/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search by name or email…" aria-label="Search directory"/></div></div>{!filtered.length?<Empty title={rows.length?"No matching accounts":"No connected accounts yet"} description="Register another fictional account or launch the populated demo to explore the network."/>:<div className="rw-directory">{filtered.map(p=>{const Icon=ROLE_ICONS[p.role]||FiUsers;return <article key={p._id}><div className="rw-dir-top"><span className="rw-dir-icon"><Icon/></span><span className="rw-dir-role">{ROLES[p.role]}</span></div><h3>{nameOf(p)}</h3><p>{p.email}</p><small>{p.address||"Demo location"}</small><div className="rw-dir-foot"><span>Joined {fmtDate(p.createdAt)}</span>{onRequest&&<Button variant="secondary" onClick={()=>onRequest(p)}>Request <FiArrowRight/></Button>}{onDelete&&<button className="rw-text-btn" onClick={()=>onDelete(p._id)}>Delete</button>}</div></article>})}</div>}</Panel>}
+function MovementModal({modal,people,onClose,onSuccess}){const isReq=modal.kind==="request";const [type,setType]=useState("in"),[group,setGroup]=useState("O+"),[qty,setQty]=useState("250"),[partner,setPartner]=useState(modal.partner||""),[email,setEmail]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");const accounts=people.filter(p=>p.role===(isReq?"organisation":type==="in"?"donar":"hospital"));useEffect(()=>{if(!isReq)setEmail("")},[type,isReq]);useEffect(()=>{const fn=e=>{if(e.key==="Escape"&&!busy)onClose()};window.addEventListener("keydown",fn);return()=>window.removeEventListener("keydown",fn)},[busy,onClose]);async function submit(e){e.preventDefault();setBusy(true);setError("");try{let r=isReq?await API.post("/workspace/requests",{organisation:partner,bloodGroup:group,quantity:Number(qty)}):await API.post("/inventory/create-inventory",{inventoryType:type,bloodGroup:group,quantity:Number(qty),email});if(!r.data.success)throw new Error(r.data.message);onSuccess();}catch(e){setError(errorOf(e));}finally{setBusy(false)}}return <div className="rw-modal-bg" onClick={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}><section className="rw-modal" role="dialog" aria-modal="true" aria-labelledby="rw-modal-title"><header><div><h2 id="rw-modal-title">{isReq?"New blood request":"Record inventory movement"}</h2><p>{isReq?"Submit a fictional request to a blood centre.":"Record an incoming donation or outgoing issue."}</p></div><button className="rw-icon-btn" disabled={busy} onClick={onClose} aria-label="Close dialog"><FiX/></button></header><form onSubmit={submit}>{!isReq&&<label>Movement type<select value={type} onChange={e=>setType(e.target.value)}><option value="in">Receive donation</option><option value="out">Issue to hospital</option></select></label>}<label>{isReq?"Blood centre":type==="in"?"Donor account":"Hospital account"}<select required value={isReq?partner:email} onChange={e=>isReq?setPartner(e.target.value):setEmail(e.target.value)}><option value="">Choose an account</option>{accounts.map(a=><option key={a._id} value={isReq?a._id:a.email}>{nameOf(a)}</option>)}</select></label>{!accounts.length&&<div className="rw-note">No eligible accounts in this workspace. Launch the populated demo or register a fictional account first.</div>}<label>Blood group<select value={group} onChange={e=>setGroup(e.target.value)}>{GROUPS.map(g=><option key={g}>{g}</option>)}</select></label><label>Quantity (mL)<input required type="number" min="1" max="100000" step="1" value={qty} onChange={e=>setQty(e.target.value)}/></label>{error&&<div role="alert" className="rw-error">{error}</div>}<div className="rw-modal-buttons"><Button variant="secondary" type="button" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy||!accounts.length}>{busy?"Saving…":isReq?"Submit request":"Save movement"}</Button></div></form></section></div>}
+
+export default function App(){
+ const loc=useLocation(),nav=useNavigate();const [user,setUser]=useState(null),[demo,setDemo]=useState(getSession),[checking,setChecking]=useState(Boolean(localStorage.getItem("token"))),[busy,setBusy]=useState(false),[demoError,setDemoError]=useState("");
+ const logout=useCallback(()=>{localStorage.removeItem("token");sessionStorage.removeItem("rw-demo");setUser(null);setDemo(null);nav("/login")},[nav]);
+ useEffect(()=>{let alive=true;if(localStorage.getItem("token"))API.get("/auth/current-user").then(r=>{if(alive){if(r.data.user)setUser(r.data.user);else{localStorage.removeItem("token");sessionStorage.removeItem("rw-demo");setDemo(null)}}}).catch(()=>{if(alive){localStorage.removeItem("token");sessionStorage.removeItem("rw-demo");setDemo(null)}}).finally(()=>{if(alive)setChecking(false)});return()=>{alive=false}},[]);
+ function login(data){localStorage.setItem("token",data.token);sessionStorage.removeItem("rw-demo");setDemo(null);setUser(data.user);}
+ async function launch(role){if(busy)return;setBusy(true);setDemoError("");try{const r=await API.post("/auth/demo",{});if(!r.data.success)throw new Error(r.data.message);const sess=r.data.sessions;sessionStorage.setItem("rw-demo",JSON.stringify(sess));setDemo(sess);const entry=sess[role]||sess.organisation;localStorage.setItem("token",entry.token);setUser(entry.user);nav("/dashboard");}catch(e){setDemoError(errorOf(e));window.scrollTo(0,0);}finally{setBusy(false)}}
+ function switchRole(role){const entry=demo?.[role];if(!entry)return;localStorage.setItem("token",entry.token);setUser(entry.user);nav("/dashboard");}
+ if(loc.pathname==="/")return <Landing onDemo={launch} busy={busy} error={demoError} user={user}/>;
+ if(loc.pathname==="/login"||loc.pathname==="/register")return <AuthPage key={loc.pathname} register={loc.pathname==="/register"} onLogin={login} onDemo={launch} busy={busy} demoError={demoError}/>;
+ if(checking)return <Spinner/>;
+ if(!user)return <div className="rw-auth-required"><Logo/><Empty title="Sign in to your workspace" description="Choose a demo role or log in to view your records." action={<><Link className="rw-btn rw-primary" to="/login">Sign in</Link><Button variant="secondary" onClick={()=>launch("organisation")} disabled={busy}>Explore demo</Button></>}/>{demoError&&<p className="rw-error">{demoError}</p>}</div>;
+ return <Dashboard key={user._id} user={user} demo={demo} onDemo={launch} onSwitch={switchRole} onLogout={logout} busy={busy} demoError={demoError}/>;
+}

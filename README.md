@@ -8,6 +8,10 @@ The live site is a portfolio demonstration. Use fictional `@example.test` accoun
 
 A full-stack blood donation and blood bank inventory management application.
 
+## Explore the interactive demo
+
+Click **Launch live demo** (no registration required). Switch between blood centre, hospital and donor roles using the workspace selector. Each launch creates a separate fictional network with seeded inventory, transactions and blood requests that expire after 24 hours. Record new donations/issues, submit and review hospital requests, browse searchable directories and export filtered transaction CSVs. Request approval tracks intent only; it does not reserve or issue stock.
+
 ## Overview
 
 - Role-based registration, login and protected dashboards

@@ -39,7 +39,8 @@ const registerController = async (req, res) => {
     const hashedPassword = await bcrypt.hash(req.body.password, salt);
     req.body.password = hashedPassword;
     //rest data
-    const user = new userModel(req.body);
+    const {role, name, organisationName, hospitalName, email, password, phone, address, website} = req.body;
+    const user = new userModel({role, name, organisationName, hospitalName, email, password, phone, address, website});
     await user.save();
     return res.status(201).send({
       success: true,
@@ -58,6 +59,7 @@ const registerController = async (req, res) => {
 //login call back
 const loginController = async (req, res) => {
   try {
+    if (typeof req.body.email !== "string" || typeof req.body.password !== "string") return res.status(400).json({success:false,message:"Invalid credentials."});
     const user = await userModel.findOne({ email: req.body.email }).select("+password");
     if (!user) {
       return res.status(404).send({

@@ -16,12 +16,14 @@ dotenv.config();
 const app = express();
 
 //middlewares
-app.use(express.json());
+app.set("trust proxy", 1);
+app.use(express.json({limit:"64kb"}));
 if (process.env.NODE_ENV !== "production") app.use(cors());
 app.use(morgan("dev"));
 
 //routes
 // 1 test route
+app.use("/api/v1/workspace", require("./routes/workspaceRoutes"));
 app.use("/api/v1/auth", require("./routes/authRoutes"));
 app.use("/api/v1/inventory", require("./routes/inventoryRoutes"));
 app.use("/api/v1/analytics", require("./routes/analyticsRoutes"));

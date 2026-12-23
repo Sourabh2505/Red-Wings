@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
   {
+    demoSession: { type: String, index: true },
+    demoExpiresAt: { type: Date, expires: 0 },
     role: {
       type: String,
       required: [true, "role is required"],

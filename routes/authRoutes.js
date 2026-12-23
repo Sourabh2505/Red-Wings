@@ -11,6 +11,7 @@ const router = express.Router();
 //routes
 //REGISTER || POST
 router.post("/register", registerController);
+router.post("/demo", require("../controllers/demoController"));
 
 //LOGIN || POST
 router.post("/login", loginController);

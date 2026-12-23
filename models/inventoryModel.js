@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const inventorySchema = new mongoose.Schema(
   {
+    demoExpiresAt: { type: Date, expires: 0 },
     inventoryType: {
       type: String,
       required: [true, "inventory type require"],
