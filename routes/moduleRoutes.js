@@ -6,6 +6,7 @@ const Inventory=require("../models/inventoryModel");
 const Unit=require("../models/unitModel");
 const Camp=require("../models/campModel");
 const Booking=require("../models/bookingModel");
+const Audit=require("../models/auditModel");
 const {GROUPS,scopeFor,transaction,OperationError,sendError}=require("../services/operations");
 const {DAY,LOCATIONS,parseUnit,unitTransition,planningSeries,bookingTransition}=require("../services/modules");
 const router=express.Router();
@@ -15,6 +16,12 @@ const idCheck=id=>{if(!mongoose.isValidObjectId(id))throw new OperationError(400
 const only=(u,role)=>{if(u.role!==role)throw new OperationError(403,"This action is not permitted.");};
 const wrap=fn=>async(req,res)=>{try{await fn(req,res);}catch(e){sendError(res,e);}};
 router.use(auth);
+router.get("/updates",wrap(async(req,res)=>{
+ const u=req.authUser,filter=u.role==="organisation"?{organisation:u._id}:u.role==="hospital"?{hospital:u._id}:u.role==="donar"?{donar:u._id}:null;
+ if(!filter)throw new OperationError(403,"Not permitted.");
+ const events=await Audit.find(filter).select("event target request bloodGroup quantity createdAt").sort({createdAt:-1}).limit(20).lean();
+ res.json({success:true,events});
+}));
 // Individual-unit register: explicitly separate from aggregate stock and not clinical release.
 router.get("/units",wrap(async(req,res)=>{
  const filter=ownUnit(req.authUser);if(!filter)throw new OperationError(403,"Unit records are restricted to centres and hospitals.");

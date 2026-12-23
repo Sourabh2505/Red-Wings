@@ -35,6 +35,11 @@ This remains a fictional, aggregate-volume logistics demo, **not** a validated c
 3. **Facility network:** Isolated fictional centres and hospitals, interactive schematic, recorded group balances, request initiation. Not a geographic map.
 4. **Donation camps:** Centres create events and close registration; donors book/cancel; transactional capacity checks, roster and attendance updates. Not real appointments or donor eligibility screening.
 
+5. **Activity alerts:** Workspace-scoped audit activity, 45-second visible-tab refresh and session-based read markers (not push notifications).
+6. **PDF reports:** Download a paginated workspace snapshot for the selected period; loaded record limits are disclosed in the report.
+7. **Mobile app manifest:** Branded installable metadata, offline notice, and network-only workspace/API access. Installation depends on browser support; no offline clinical operations.
+8. **Dark mode:** Persistent appearance toggle in the workspace.
+
 Use a fresh live demo to explore the seeded records for these modules.
 
 ## Technology stack
