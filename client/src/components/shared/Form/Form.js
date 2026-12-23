@@ -36,6 +36,11 @@ const Form = ({ formType, submitBtn, formTitle }) => {
       >
         <h1 className="text-center">{formTitle}</h1>
         <hr />
+        {process.env.REACT_APP_DEMO_MODE === "true" && (
+          <div className="alert alert-warning small" role="note">
+            Portfolio demonstration only. Use fictional names and an @example.test email address, a unique demo password, and no real health or contact information.
+          </div>
+        )}
         <div className="d-flex mb-3">
           <div className="form-check">
             <input
@@ -47,11 +52,11 @@ const Form = ({ formType, submitBtn, formTitle }) => {
               onChange={(e) => setRole(e.target.value)}
               defaultChecked
             />
-            <label htmlFor="adminRadio" className="form-check-label">
-              Donar
+            <label htmlFor="donarRadio" className="form-check-label">
+              Donor
             </label>
           </div>
-          <div className="form-check ms-2">
+          {formType === "login" && <div className="form-check ms-2">
             <input
               type="radio"
               className="form-check-input"
@@ -63,7 +68,7 @@ const Form = ({ formType, submitBtn, formTitle }) => {
             <label htmlFor="adminRadio" className="form-check-label">
               Admin
             </label>
-          </div>
+          </div>}
           <div className="form-check ms-2">
             <input
               type="radio"

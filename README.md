@@ -17,8 +17,14 @@ React, Redux Toolkit, Node.js, Express, MongoDB and Mongoose.
 
 Install Node.js and configure a MongoDB database. In the repository root, install backend dependencies with `npm ci` and create a local `.env` file with `MONGO_URL`, `JWT_SECRET` and optionally `PORT` (defaults to 8080). Start the backend with `npm start`.
 
-In a separate terminal, change to `client`, run `npm ci`, and configure `REACT_APP_BASEURL` in `client/.env` to point to the backend (for example, `http://localhost:8080`). Run `npm start` to start the React client.
+In a separate terminal, change to `client`, run `npm ci`, and configure `REACT_APP_BASEURL` in `client/.env` to point to the backend (for example, `http://localhost:8080/api/v1`). Run `npm start` to start the React client.
 
 Keep database credentials and JWT secrets out of version control.
 
-The original project source and package metadata are preserved.
+The original project package metadata and application architecture are preserved.
+
+## Render portfolio deployment
+
+The repository includes a `render.yaml` Blueprint for a single free Node web service in Singapore. Express serves the built React client and `/api/v1` on the same origin. Render generates `JWT_SECRET`; supply `MONGO_URL` as a secret in the Render dashboard, using a dedicated Atlas test database. Allowlist only the service's documented outbound IP ranges. The `/health` endpoint verifies MongoDB connectivity.
+
+The public deployment runs in demo mode: use fictional names and `@example.test` email addresses and unique demo-only passwords. Public admin registration is disabled. Do not enter real patient, donor, medical, or personal data. This educational application has not undergone a clinical or production security audit.

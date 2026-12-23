@@ -5,18 +5,24 @@ const userModel = require("../models/userModel");
 // CREATE INVENTORY
 const createInventoryController = async (req, res) => {
   try {
-    const { email } = req.body;
+    const actor = await userModel.findById(req.body.userId);
+    if (actor?.role !== "organisation") {
+      return res.status(403).send({ success: false, message: "Only organisations can create inventory records." });
+    }
+    const { email, inventoryType, bloodGroup } = req.body;
+    const quantity = Number(req.body.quantity);
+    if (!["in", "out"].includes(inventoryType) || !["O+", "O-", "AB+", "AB-", "A+", "A-", "B+", "B-"].includes(bloodGroup) || !Number.isFinite(quantity) || quantity <= 0) {
+      return res.status(400).send({ success: false, message: "Invalid inventory details." });
+    }
+    req.body = { email, inventoryType, bloodGroup, quantity, organisation: actor._id, userId: actor._id };
     //validation
     const user = await userModel.findOne({ email });
     if (!user) {
       throw new Error("User Not Found");
     }
-    // if (inventoryType === "in" && user.role !== "donar") {
-    //   throw new Error("Not a donar account");
-    // }
-    // if (inventoryType === "out" && user.role !== "hospital") {
-    //   throw new Error("Not a hospital");
-    // }
+    if ((inventoryType === "in" && user.role !== "donar") || (inventoryType === "out" && user.role !== "hospital")) {
+      return res.status(400).send({ success: false, message: "Email does not match the required account role." });
+    }
 
     if (req.body.inventoryType == "out") {
       const requestedBloodGroup = req.body.bloodGroup;
@@ -117,8 +123,14 @@ const getInventoryController = async (req, res) => {
 // GET Hospital BLOOD RECORS
 const getInventoryHospitalController = async (req, res) => {
   try {
+    const actor = await userModel.findById(req.body.userId);
+    let filter;
+    if (actor?.role === "donar") filter = { donar: actor._id, inventoryType: "in" };
+    else if (actor?.role === "hospital") filter = { hospital: actor._id, inventoryType: "out" };
+    else if (actor?.role === "organisation") filter = { organisation: actor._id };
+    else return res.status(403).send({ success: false, message: "Not authorised." });
     const inventory = await inventoryModel
-      .find(req.body.filters)
+      .find(filter)
       .populate("donar")
       .populate("hospital")
       .populate("organisation")

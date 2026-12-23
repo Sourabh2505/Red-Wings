@@ -42,6 +42,7 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, "password is requied"],
+      select: false,
     },
     website: {
       type: String,
