@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const userSchema = new mongoose.Schema(
   {
     demoSession: { type: String, index: true },
+    inventoryRevision: { type: Number, default: 0, select: false },
     demoExpiresAt: { type: Date, expires: 0 },
     role: {
       type: String,

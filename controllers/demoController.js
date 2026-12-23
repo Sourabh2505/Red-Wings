@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/userModel");
 const Inventory = require("../models/inventoryModel");
 const BloodRequest = require("../models/requestModel");
+const Audit = require("../models/auditModel");
 
 const groups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const attempts = new Map();
@@ -40,11 +41,18 @@ const demoController = async (req, res) => {
         records.push({bloodGroup,quantity:300,inventoryType:"out",organisation:partner._id,hospital:hospital._id,email:hospital.email,createdAt:at(3),demoExpiresAt});
       }
     });
-    await Inventory.insertMany(records);
-    await BloodRequest.insertMany([
+    const movements=await Inventory.insertMany(records);
+    const requests=await BloodRequest.insertMany([
       {organisation:organisation._id,hospital:hospital._id,bloodGroup:"O-",quantity:250,status:"pending",demoExpiresAt},
       {organisation:partner._id,hospital:hospital._id,bloodGroup:"A+",quantity:300,status:"approved",demoExpiresAt},
       {organisation:organisation._id,hospital:clinic._id,bloodGroup:"B+",quantity:400,status:"declined",demoExpiresAt}
+    ]);
+    await Audit.insertMany([
+      ...movements.map(m=>({actor:m.organisation,organisation:m.organisation,hospital:m.hospital,donar:m.donar,event:m.inventoryType==="in"?"movement.received":"movement.issued",target:m._id,bloodGroup:m.bloodGroup,quantity:m.quantity,createdAt:m.createdAt,demoExpiresAt})),
+      ...requests.flatMap(r=>[
+        {actor:r.hospital,organisation:r.organisation,hospital:r.hospital,event:"request.created",target:r._id,request:r._id,bloodGroup:r.bloodGroup,quantity:r.quantity,demoExpiresAt},
+        ...(r.status==="pending"?[]:[{actor:r.organisation,organisation:r.organisation,hospital:r.hospital,event:"request."+r.status,target:r._id,request:r._id,bloodGroup:r.bloodGroup,quantity:r.quantity,demoExpiresAt}])
+      ])
     ]);
     const sessions={};
     for(const u of [organisation,hospital,donor]){
@@ -55,7 +63,7 @@ const demoController = async (req, res) => {
   }catch(error){
     // Remove only documents created for this failed demo session.
     const ids=(await User.find({demoSession}).select("_id").catch(()=>[])).map(u=>u._id);
-    if(ids.length){await Promise.allSettled([Inventory.deleteMany({organisation:{$in:ids}}),BloodRequest.deleteMany({organisation:{$in:ids}}),User.deleteMany({demoSession})]);}
+    if(ids.length){await Promise.allSettled([Inventory.deleteMany({organisation:{$in:ids}}),BloodRequest.deleteMany({organisation:{$in:ids}}),Audit.deleteMany({organisation:{$in:ids}}),User.deleteMany({demoSession})]);}
     console.error("Demo setup failed:",error.name);
     res.status(500).json({success:false,message:"Could not create the demo workspace. Please try again."});
   }

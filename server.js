@@ -17,6 +17,15 @@ const app = express();
 
 //middlewares
 app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use((req,res,next)=>{
+  res.set("X-Content-Type-Options","nosniff");
+  res.set("X-Frame-Options","DENY");
+  res.set("Referrer-Policy","no-referrer");
+  res.set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+  if(req.path.startsWith("/api/"))res.set("Cache-Control","no-store");
+  next();
+});
 app.use(express.json({limit:"64kb"}));
 if (process.env.NODE_ENV !== "production") app.use(cors());
 app.use(morgan("dev"));
@@ -50,7 +59,15 @@ async function start() {
     throw new Error("MONGO_URL and JWT_SECRET must be configured.");
   }
   await connectDB();
-  app.listen(PORT, "0.0.0.0", () => console.log(`Red Wings listening on port ${PORT}`));
+  // Finish index creation before accepting inventory operations.
+  await Promise.all([
+    require("./models/userModel").init(),require("./models/inventoryModel").init(),
+    require("./models/requestModel").init(),require("./models/auditModel").init()
+  ]);
+  const server=app.listen(PORT, "0.0.0.0", () => console.log(`Red Wings listening on port ${PORT}`));
+  let closing=false;
+  const shutdown=()=>{if(closing)return;closing=true;server.close(async()=>{await mongoose.disconnect();process.exit(0);});setTimeout(()=>process.exit(1),25000).unref();};
+  process.once("SIGTERM",shutdown);process.once("SIGINT",shutdown);
 }
 start().catch((error) => {
   console.error("Server startup failed:", error.message);

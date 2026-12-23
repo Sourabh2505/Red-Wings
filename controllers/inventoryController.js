@@ -2,113 +2,21 @@ const mongoose = require("mongoose");
 const inventoryModel = require("../models/inventoryModel");
 const userModel = require("../models/userModel");
 
-// Serialize movements for each centre and blood group on the single-instance demo service.
-const movementLocks = new Map();
-async function lockMovement(key) {
-  const previous = movementLocks.get(key) || Promise.resolve();
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  const current = previous.then(() => gate);
-  movementLocks.set(key, current);
-  await previous;
-  return () => { release(); if (movementLocks.get(key) === current) movementLocks.delete(key); };
-}
+const {GROUPS,OperationError,scopeFor,validQuantity,transaction,recordMovement,sendError}=require("../services/operations");
 
-// CREATE INVENTORY
-const createInventoryController = async (req, res) => {
-  let unlock;
-  try {
-    const actor = await userModel.findById(req.body.userId);
-    if (actor?.role !== "organisation") {
-      return res.status(403).send({ success: false, message: "Only organisations can create inventory records." });
-    }
-    const { email, inventoryType, bloodGroup } = req.body;
-    const quantity = Number(req.body.quantity);
-    if (!["in", "out"].includes(inventoryType) || !["O+", "O-", "AB+", "AB-", "A+", "A-", "B+", "B-"].includes(bloodGroup) || !Number.isInteger(quantity) || quantity <= 0 || quantity > 100000 || typeof email !== "string") {
-      return res.status(400).send({ success: false, message: "Invalid inventory details." });
-    }
-    req.body = { email, inventoryType, bloodGroup, quantity, organisation: actor._id, userId: actor._id };
-    //validation
-    const user = await userModel.findOne({ email, ...(actor.demoSession ? {demoSession:actor.demoSession} : {demoSession:{$exists:false}}) });
-    if (!user) {
-      return res.status(404).json({success:false,message:"Account not found in this workspace."});
-    }
-    if ((inventoryType === "in" && user.role !== "donar") || (inventoryType === "out" && user.role !== "hospital")) {
-      return res.status(400).send({ success: false, message: "Email does not match the required account role." });
-    }
-
-    unlock = await lockMovement(`${actor._id}:${bloodGroup}`);
-    if (req.body.inventoryType == "out") {
-      const requestedBloodGroup = req.body.bloodGroup;
-      const requestedQuantityOfBlood = req.body.quantity;
-      const organisation = new mongoose.Types.ObjectId(req.body.userId);
-      //calculate Blood Quanitity
-      const totalInOfRequestedBlood = await inventoryModel.aggregate([
-        {
-          $match: {
-            organisation,
-            inventoryType: "in",
-            bloodGroup: requestedBloodGroup,
-          },
-        },
-        {
-          $group: {
-            _id: "$bloodGroup",
-            total: { $sum: "$quantity" },
-          },
-        },
-      ]);
-      // console.log("Total In", totalInOfRequestedBlood);
-      const totalIn = totalInOfRequestedBlood[0]?.total || 0;
-      //calculate OUT Blood Quanitity
-
-      const totalOutOfRequestedBloodGroup = await inventoryModel.aggregate([
-        {
-          $match: {
-            organisation,
-            inventoryType: "out",
-            bloodGroup: requestedBloodGroup,
-          },
-        },
-        {
-          $group: {
-            _id: "$bloodGroup",
-            total: { $sum: "$quantity" },
-          },
-        },
-      ]);
-      const totalOut = totalOutOfRequestedBloodGroup[0]?.total || 0;
-
-      //in & Out Calc
-      const availableQuanityOfBloodGroup = totalIn - totalOut;
-      //quantity validation
-      if (availableQuanityOfBloodGroup < requestedQuantityOfBlood) {
-        return res.status(409).send({
-          success: false,
-          message: `Only ${availableQuanityOfBloodGroup}ML of ${requestedBloodGroup.toUpperCase()} is available`,
-        });
-      }
-      req.body.hospital = user?._id;
-    } else {
-      req.body.donar = user?._id;
-    }
-
-    //save record
-    const inventory = new inventoryModel({...req.body,demoExpiresAt:actor.demoExpiresAt});
-    await inventory.save();
-    return res.status(201).send({
-      success: true,
-      message: "New Blood Reocrd Added",
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).send({
-      success: false,
-      message: "Errro In Create Inventory API",
-    });
-  } finally {
-    if (unlock) unlock();
-  }
+// All stock changes and their audit events are committed atomically.
+const createInventoryController=async(req,res)=>{
+  try{
+    const actor=req.authUser;
+    if(actor.role!=="organisation")throw new OperationError(403,"Only blood centres can record movements.");
+    const {email,inventoryType,bloodGroup,movementKey}=req.body, quantity=Number(req.body.quantity);
+    if(typeof email!=="string"||!["in","out"].includes(inventoryType)||!GROUPS.includes(bloodGroup)||!validQuantity(quantity))throw new OperationError(400,"Invalid inventory details.");
+    if(movementKey!==undefined&&(typeof movementKey!=="string"||!/^[a-zA-Z0-9-]{16,64}$/.test(movementKey)))throw new OperationError(400,"Invalid movement reference.");
+    const partner=await userModel.findOne({email,role:inventoryType==="in"?"donar":"hospital",...scopeFor(actor)});
+    if(!partner)throw new OperationError(404,"Eligible account not found in this workspace.");
+    const movement=await transaction(session=>recordMovement({actor,partner,bloodGroup,quantity,inventoryType,movementKey},session));
+    return res.status(201).json({success:true,message:"Movement recorded.",movementId:movement._id});
+  }catch(error){return sendError(res,error);}
 };
 
 // GET ALL BLOOD RECORS

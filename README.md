@@ -10,7 +10,7 @@ A full-stack blood donation and blood bank inventory management application.
 
 ## Explore the interactive demo
 
-Click **Launch live demo** (no registration required). Switch between blood centre, hospital and donor roles using the workspace selector. Each launch creates a separate fictional network with seeded inventory, transactions and blood requests that expire after 24 hours. Record new donations/issues, submit and review hospital requests, browse searchable directories and export filtered transaction CSVs. Request approval tracks intent only; it does not reserve or issue stock.
+Click **Launch live demo** (no registration required). Switch between blood centre, hospital and donor roles using the workspace selector. Each launch creates a separate fictional network with seeded inventory, transactions and blood requests that expire after 24 hours. Record new donations/issues, submit and review hospital requests, browse searchable directories and export filtered transaction CSVs. Request approval tracks intent only; it does not reserve stock. Explicit dispatch records an outgoing movement atomically and the hospital can acknowledge receipt. Requests have logistics priority, searchable details and event histories.
 
 ## Overview
 
@@ -19,17 +19,26 @@ Click **Launch live demo** (no registration required). Switch between blood cent
 - Hospital, donor and organization management
 - Inventory analytics and administration
 
+## Operations and safety controls
+
+- Transactional stock checks and outgoing movement recording with a linked request reference and audit event.
+- Server-enforced request states, role authorization, and duplicate submission handling.
+- Searchable audit history and CSV exports, work queue, dispatch/receipt acknowledgment, and request details.
+- Bounded authentication throttling and no-store API responses.
+
+This remains a fictional, aggregate-volume logistics demo, **not** a validated clinical blood-product tracking or transfusion system. Read the [production readiness gap register](docs/production-readiness.md) before considering a private clinical pilot.
+
 ## Technology stack
 
 React, Redux Toolkit, Node.js, Express, MongoDB and Mongoose.
 
 ## Local setup
 
-Install Node.js and configure a MongoDB database. In the repository root, install backend dependencies with `npm ci` and create a local `.env` file with `MONGO_URL`, `JWT_SECRET` and optionally `PORT` (defaults to 8080). Start the backend with `npm start`.
+Install Node.js 22+ and configure a MongoDB replica set (Atlas supports transactions). In the repository root, install backend dependencies with `npm ci` and create a local `.env` file with `MONGO_URL`, `JWT_SECRET` and optionally `PORT` (defaults to 8080). Start the backend with `npm start`.
 
 In a separate terminal, change to `client`, run `npm ci`, and configure `REACT_APP_BASEURL` in `client/.env` to point to the backend (for example, `http://localhost:8080/api/v1`). Run `npm start` to start the React client.
 
-Keep database credentials and JWT secrets out of version control.
+Keep database credentials and JWT secrets out of version control. Run `npm test` and `CI=true npm test --prefix client -- --watchAll=false --runInBand` for automated operation and UI tests.
 
 The original project package metadata and application architecture are preserved.
 
