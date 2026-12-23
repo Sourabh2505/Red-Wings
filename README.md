@@ -28,6 +28,15 @@ Click **Launch live demo** (no registration required). Switch between blood cent
 
 This remains a fictional, aggregate-volume logistics demo, **not** a validated clinical blood-product tracking or transfusion system. Read the [production readiness gap register](docs/production-readiness.md) before considering a private clinical pilot.
 
+## Extended interactive modules
+
+1. **Unit register:** Unique QR reference, component, manually recorded collection/expiry dates, storage area, separate fictional unit transfer and status history, filters and CSV. This register does not alter the aggregate-volume ledger.
+2. **Activity planning:** 28-day recorded volumes, 7-day rolling-mean projection, optional least-squares linear trend and holdout MAE comparison when enough data exists. Not a validated clinical demand model.
+3. **Facility network:** Isolated fictional centres and hospitals, interactive schematic, recorded group balances, request initiation. Not a geographic map.
+4. **Donation camps:** Centres create events and close registration; donors book/cancel; transactional capacity checks, roster and attendance updates. Not real appointments or donor eligibility screening.
+
+Use a fresh live demo to explore the seeded records for these modules.
+
 ## Technology stack
 
 React, Redux Toolkit, Node.js, Express, MongoDB and Mongoose.

@@ -33,6 +33,7 @@ app.use(morgan("dev"));
 //routes
 // 1 test route
 app.use("/api/v1/workspace", require("./routes/workspaceRoutes"));
+app.use("/api/v1/modules", require("./routes/moduleRoutes"));
 app.use("/api/v1/auth", require("./routes/authRoutes"));
 app.use("/api/v1/inventory", require("./routes/inventoryRoutes"));
 app.use("/api/v1/analytics", require("./routes/analyticsRoutes"));
@@ -62,7 +63,8 @@ async function start() {
   // Finish index creation before accepting inventory operations.
   await Promise.all([
     require("./models/userModel").init(),require("./models/inventoryModel").init(),
-    require("./models/requestModel").init(),require("./models/auditModel").init()
+    require("./models/requestModel").init(),require("./models/auditModel").init(),
+    require("./models/unitModel").init(),require("./models/campModel").init(),require("./models/bookingModel").init()
   ]);
   const server=app.listen(PORT, "0.0.0.0", () => console.log(`Red Wings listening on port ${PORT}`));
   let closing=false;

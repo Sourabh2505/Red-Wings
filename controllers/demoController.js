@@ -5,6 +5,9 @@ const User = require("../models/userModel");
 const Inventory = require("../models/inventoryModel");
 const BloodRequest = require("../models/requestModel");
 const Audit = require("../models/auditModel");
+const Unit=require("../models/unitModel");
+const Camp=require("../models/campModel");
+const Booking=require("../models/bookingModel");
 
 const groups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const attempts = new Map();
@@ -54,6 +57,17 @@ const demoController = async (req, res) => {
         ...(r.status==="pending"?[]:[{actor:r.organisation,organisation:r.organisation,hospital:r.hospital,event:"request."+r.status,target:r._id,request:r._id,bloodGroup:r.bloodGroup,quantity:r.quantity,demoExpiresAt}])
       ])
     ]);
+    await Unit.insertMany(groups.map((bloodGroup,i)=>({
+      organisation:organisation._id,bloodGroup,component:["whole blood","red cells","plasma","platelets"][i%4],quantity:200+i*25,
+      collectedAt:at(3+i),expiryAt:new Date(now+(i===0?-1:i===1?1:4+i)*86400000),
+      storageArea:i===2?"Demo quarantine":"Demo storage A",status:i===2?"quarantined":"recorded",
+      history:[{status:"recorded",actor:organisation._id,at:at(3+i)},...(i===2?[{status:"quarantined",actor:organisation._id}]:[])],demoExpiresAt
+    })));
+    const [camp]=await Camp.insertMany([
+      {organisation:organisation._id,title:"Red Wings Community Drive",location:"Demo Central Hall",startsAt:new Date(now+8*3600000),capacity:30,demoExpiresAt},
+      {organisation:partner._id,title:"Northside Donation Day",location:"Demo North Hall",startsAt:new Date(now+18*3600000),capacity:20,demoExpiresAt}
+    ]);
+    await Booking.create({camp:camp._id,organisation:organisation._id,donor:donor2._id,history:[{status:"booked"}],demoExpiresAt});
     const sessions={};
     for(const u of [organisation,hospital,donor]){
       const safe=u.toObject();delete safe.password;
@@ -63,7 +77,7 @@ const demoController = async (req, res) => {
   }catch(error){
     // Remove only documents created for this failed demo session.
     const ids=(await User.find({demoSession}).select("_id").catch(()=>[])).map(u=>u._id);
-    if(ids.length){await Promise.allSettled([Inventory.deleteMany({organisation:{$in:ids}}),BloodRequest.deleteMany({organisation:{$in:ids}}),Audit.deleteMany({organisation:{$in:ids}}),User.deleteMany({demoSession})]);}
+    if(ids.length){await Promise.allSettled([Inventory.deleteMany({organisation:{$in:ids}}),BloodRequest.deleteMany({organisation:{$in:ids}}),Audit.deleteMany({organisation:{$in:ids}}),Unit.deleteMany({organisation:{$in:ids}}),Camp.deleteMany({organisation:{$in:ids}}),Booking.deleteMany({organisation:{$in:ids}}),User.deleteMany({demoSession})]);}
     console.error("Demo setup failed:",error.name);
     res.status(500).json({success:false,message:"Could not create the demo workspace. Please try again."});
   }
